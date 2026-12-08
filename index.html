@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SonicPanel — 24/7 Web Radio &amp; Live Relay</title>
+  <style>
+    :root {
+      --bg-page: #eef1f5;
+      --bg-card: #ffffff;
+      --border: #d5dce4;
+      --navy: #0f293a;
+      --primary: #1976d2;
+      --success: #2e7d32;
+      --danger: #d32f2f;
+      --info: #0284c7;
+      --text: #1f2937;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body { background: var(--bg-page); color: var(--text); font-size: 13px; min-height: 100vh; }
+    .hidden { display: none !important; }
+    .auth-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.82); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px; }
+    .auth-card { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--border); border-top: 4px solid var(--navy); border-radius: 5px; padding: 22px; }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .auth-tab { flex: 1; padding: 8px; text-align: center; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; font-weight: 700; background: #f8fafc; }
+    .auth-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .form-group { margin-bottom: 11px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    .form-group input, .form-group select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12.5px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 13px; border-radius: 4px; border: 1px solid transparent; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-info { background: var(--info); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border-color: #cbd5e1; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+    .header-bar { background: #fff; border-bottom: 1px solid var(--border); padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .header-left, .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-pill { padding: 5px 11px; border-radius: 4px; border: 1px solid var(--border); background: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .nav-pill.active { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+    .container { max-width: 1360px; margin: 14px auto; padding: 0 14px; }
+    .top-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 900px) { .top-cards { grid-template-columns: 1fr; } }
+    .action-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 5px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+    .action-title { font-weight: 700; font-size: 13.5px; color: var(--primary); margin-bottom: 3px; }
+    .action-sub { font-size: 11.5px; color: var(--muted); }
+    .grid-2 { display: grid; grid-template-columns: 1.1fr 1.1fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+    .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 5px; padding: 14px 16px; margin-bottom: 14px; }
+    .panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-weight: 700; font-size: 14px; }
+    .pill-online { background: #dcfce7; color: #166534; font-weight: 800; font-size: 10.5px; padding: 3px 8px; border-radius: 3px; }
+    .pill-offline { background: #fee2e2; color: #991b1b; font-weight: 800; font-size: 10.5px; padding: 3px 8px; border-radius: 3px; }
+    .info-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .info-2x2 { grid-template-columns: 1fr; } }
+    .info-box { border: 1px solid var(--border); border-radius: 4px; padding: 9px 11px; background: #fafbfd; }
+    .info-k { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .info-v { font-size: 12.5px; font-weight: 700; word-break: break-all; }
+    .qc-btn-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .player-box { border: 1px solid var(--border); border-radius: 5px; padding: 10px 12px; background: #f8fafc; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sp-square { width: 46px; height: 46px; border-radius: 5px; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+    .progress-track { width: 100%; height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+    .progress-fill { height: 100%; width: 0%; background: var(--primary); }
+    .code-box { background: #111827; color: #f9fafb; padding: 10px; border-radius: 4px; font-family: Consolas, monospace; font-size: 11.5px; word-break: break-all; margin: 6px 0 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+    th { background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div id="authModal" class="auth-overlay">
+    <div class="auth-card">
+      <h2 style="font-size: 17px; margin-bottom: 4px;">SonicPanel Live Broadcast</h2>
+      <p style="font-size: 12px; color: var(--muted); margin-bottom: 14px;">Multi-Station Icecast/Shoutcast &amp; Social RTMP Relay</p>
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">Login</div>
+        <div class="auth-tab" id="tabSignup" onclick="switchAuthTab('signup')">Sign Up</div>
+      </div>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group"><label>Gmail</label><input type="email" id="loginEmail" required /></div>
+        <div class="form-group"><label>Password</label><input type="password" id="loginPassword" required /></div>
+        <button class="btn btn-primary" style="width: 100%;">Login</button>
+      </form>
+      <form id="signupForm" class="hidden" onsubmit="handleSignup(event)">
+        <div class="form-group"><label>Gmail</label><input type="email" id="signupEmail" required /></div>
+        <div class="form-group"><label>Password</label><input type="password" id="signupPassword" required minlength="4" /></div>
+        <div class="form-group">
+          <label>Plan</label>
+          <select id="signupPlan">
+            <option value="Free">Free (200 MP3)</option>
+            <option value="Premium">Premium (1,000 MP3)</option>
+            <option value="Ultra Premium">Ultra Premium (5,000 MP3)</option>
+          </select>
+        </div>
+        <button class="btn btn-success" style="width: 100%;">Create Account</button>
+      </form>
+      <p id="authError" style="color: var(--danger); font-size: 12px; margin-top: 8px;"></p>
+    </div>
+  </div>
+
+  <div id="mainApp" class="hidden">
+    <div class="header-bar">
+      <div class="header-left">
+        <span style="font-weight: 800; font-size: 15px;">SonicPanel Broadcast Manager</span>
+        <div class="nav-pills">
+          <button class="nav-pill active" data-tab="home" onclick="openTab('home', this)">Home</button>
+          <button class="nav-pill" data-tab="relay" onclick="openTab('relay', this)">YouTube &amp; Facebook Live</button>
+          <button class="nav-pill" data-tab="playlists" onclick="openTab('playlists', this)">MP3 Upload &amp; Playlist</button>
+          <button class="nav-pill" data-tab="widgets" onclick="openTab('widgets', this)">Listener &amp; Embed</button>
+        </div>
+      </div>
+      <div class="header-right">
+        <select id="stationDropdown" onchange="selectStation(this.value)" style="padding: 5px 8px;"></select>
+        <button class="btn btn-primary btn-sm" onclick="createStationPrompt()">+ Create a New Radio</button>
+        <span id="userPlanTag" style="font-weight: 700; color: var(--primary);"></span>
+        <button class="btn btn-outline btn-sm" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="container">
+      <div id="tab-home">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-top">
+              <span class="panel-title">Station Server Info — <span id="stNameTitle"></span></span>
+              <span class="pill-online" id="stStatusBadge">ONLINE</span>
+            </div>
+            <div class="info-2x2">
+              <div class="info-box"><div class="info-k">Icecast / Shoutcast Ports</div><div class="info-v" id="stPorts">-</div></div>
+              <div class="info-box"><div class="info-k">Mountpoint</div><div class="info-v" id="stMount">-</div></div>
+              <div class="info-box"><div class="info-k">Source Password</div><div class="info-v" id="stSrcPass">-</div></div>
+              <div class="info-box"><div class="info-k">Social Relay Status</div><div class="info-v" id="stRelayStatus">Inactive</div></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-top">
+              <span class="panel-title">Quick Control</span>
+              <span id="liveClock">--:--:--</span>
+            </div>
+            <div class="qc-btn-row">
+              <button class="btn btn-success btn-sm" onclick="controlStation('start')">Start</button>
+              <button class="btn btn-danger btn-sm" onclick="controlStation('stop')">Stop</button>
+              <button class="btn btn-outline btn-sm" onclick="controlStation('regen')">Regenerate Keys</button>
+              <button class="btn btn-info btn-sm" onclick="playTestBeep()">Test Sound</button>
+            </div>
+            <div class="player-box">
+              <div class="sp-square">SP</div>
+              <div style="flex: 1;">
+                <div style="font-weight: 700;" id="nowPlayingLbl">Ready</div>
+                <div class="progress-track"><div class="progress-fill" id="progBar"></div></div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="audioToggleBtn" onclick="toggleAudio()">Play Audio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-relay" class="hidden">
+        <div class="panel">
+          <div class="panel-top"><span class="panel-title">Facebook Live &amp; YouTube Live RTMP Relay</span></div>
+          <form onsubmit="saveRelay(event)" class="info-2x2">
+            <div class="form-group"><label>Facebook RTMP URL</label><input type="text" id="fbRtmp" /></div>
+            <div class="form-group"><label>Facebook Stream Key / ID</label><input type="text" id="fbKey" /></div>
+            <div class="form-group"><label>YouTube RTMP URL</label><input type="text" id="ytRtmp" /></div>
+            <div class="form-group"><label>YouTube Stream Key / ID</label><input type="text" id="ytKey" /></div>
+            <div class="form-group">
+              <label>Facebook Live Relay</label>
+              <select id="fbEnabled"><option value="false">OFF</option><option value="true">ON (Live)</option></select>
+            </div>
+            <div class="form-group">
+              <label>YouTube Live Relay</label>
+              <select id="ytEnabled"><option value="false">OFF</option><option value="true">ON (Live)</option></select>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <button class="btn btn-success btn-sm">Save &amp; Start Relay</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div id="tab-playlists" class="hidden">
+        <div class="panel">
+          <div class="panel-top"><span class="panel-title">Upload MP3 Files &amp; Track List</span></div>
+          <form onsubmit="uploadMp3(event)" style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <input type="file" id="mp3Input" accept=".mp3,audio/mpeg" multiple required />
+            <button class="btn btn-primary btn-sm">Upload MP3</button>
+          </form>
+          <table>
+            <thead><tr><th>#</th><th>Track Title</th><th>Stream Path</th></tr></thead>
+            <tbody id="tracksTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-widgets" class="hidden">
+        <div class="panel">
+          <div class="panel-top"><span class="panel-title">Listener Stream &amp; Embed Code</span></div>
+          <div class="code-box" id="streamUrlBox">-</div>
+          <div class="code-box" id="iframeBox">-</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="livePlayer" preload="auto"></audio>
+
+  <script>
+    const PLAN_QUOTA = { Free: 200, Premium: 1000, "Ultra Premium": 5000 };
+    let currentUser = null;
+    let currentStId = null;
+    let soundEnabled = false;
+    let audioCtx = null;
+
+    function switchAuthTab(m) {
+      document.getElementById("tabLogin").classList.toggle("active", m === "login");
+      document.getElementById("tabSignup").classList.toggle("active", m === "signup");
+      document.getElementById("loginForm").classList.toggle("hidden", m !== "login");
+      document.getElementById("signupForm").classList.toggle("hidden", m !== "signup");
+    }
+
+    async function handleSignup(e) {
+      e.preventDefault();
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("signupEmail").value,
+          password: document.getElementById("signupPassword").value,
+          plan: document.getElementById("signupPlan").value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return (document.getElementById("authError").textContent = data.error);
+      currentUser = data.user;
+      startUI();
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("loginEmail").value,
+          password: document.getElementById("loginPassword").value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return (document.getElementById("authError").textContent = data.error);
+      currentUser = data.user;
+      startUI();
+    }
+
+    function logout() {
+      currentUser = null;
+      document.getElementById("mainApp").classList.add("hidden");
+      document.getElementById("authModal").classList.remove("hidden");
+    }
+
+    function startUI() {
+      document.getElementById("authModal").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+      currentStId = currentUser.stations[0].id;
+      renderAll();
+      setInterval(() => {
+        document.getElementById("liveClock").textContent = new Date().toLocaleTimeString();
+      }, 1000);
+    }
+
+    function getSt() {
+      return currentUser.stations.find(s => s.id === currentStId) || currentUser.stations[0];
+    }
+
+    function selectStation(id) {
+      currentStId = id;
+      renderAll();
+    }
+
+    async function createStationPrompt() {
+      const name = prompt("New Radio Name:");
+      if (!name) return;
+      const res = await fetch("/api/stations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: currentUser.email, name })
+      });
+      const data = await res.json();
+      currentUser = data.user;
+      currentStId = data.station.id;
+      renderAll();
+    }
+
+    async function controlStation(action) {
+      const st = getSt();
+      const res = await fetch(`/api/stations/${st.id}/control`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: currentUser.email, action })
+      });
+      const data = await res.json();
+      currentUser = data.user;
+      renderAll();
+    }
+
+    async function saveRelay(e) {
+      e.preventDefault();
+      const st = getSt();
+      const res = await fetch(`/api/stations/${st.id}/relay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: currentUser.email,
+          fbRtmp: document.getElementById("fbRtmp").value,
+          fbKey: document.getElementById("fbKey").value,
+          ytRtmp: document.getElementById("ytRtmp").value,
+          ytKey: document.getElementById("ytKey").value,
+          fbEnabled: document.getElementById("fbEnabled").value === "true",
+          ytEnabled: document.getElementById("ytEnabled").value === "true"
+        })
+      });
+      const data = await res.json();
+      currentUser = data.user;
+      renderAll();
+      alert("Live relay updated!");
+    }
+
+    async function uploadMp3(e) {
+      e.preventDefault();
+      const st = getSt();
+      const files = document.getElementById("mp3Input").files;
+      const fd = new FormData();
+      fd.append("email", currentUser.email);
+      for (const f of files) fd.append("mp3files", f);
+      const res = await fetch(`/api/stations/${st.id}/upload`, { method: "POST", body: fd });
+      const data = await res.json();
+      currentUser = data.user;
+      document.getElementById("mp3Input").value = "";
+      renderAll();
+    }
+
+    function playTestBeep() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx && Ctx) audioCtx = new Ctx();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      osc.frequency.value = 440;
+      osc.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.35);
+    }
+
+    function toggleAudio() {
+      const st = getSt();
+      const player = document.getElementById("livePlayer");
+      if (!soundEnabled) {
+        soundEnabled = true;
+        if (st.tracks.length) {
+          player.src = st.tracks[0].url;
+          player.play().catch(() => playTestBeep());
+        } else {
+          playTestBeep();
+        }
+        document.getElementById("audioToggleBtn").textContent = "Mute Audio";
+      } else {
+        soundEnabled = false;
+        player.pause();
+        document.getElementById("audioToggleBtn").textContent = "Play Audio";
+      }
+    }
+
+    function renderAll() {
+      const st = getSt();
+      const maxQ = PLAN_QUOTA[currentUser.plan] || 200;
+      const usedQ = currentUser.stations.reduce((a, b) => a + b.tracks.length, 0);
+      document.getElementById("userPlanTag").textContent = `${currentUser.plan} (${usedQ}/${maxQ})`;
+
+      document.getElementById("stationDropdown").innerHTML = currentUser.stations
+        .map(s => `<option value="${s.id}" ${s.id === st.id ? "selected" : ""}>${s.name} (:${s.icecastPort})</option>`)
+        .join("");
+
+      document.getElementById("stNameTitle").textContent = st.name;
+      document.getElementById("stStatusBadge").textContent = st.isRunning ? "ONLINE" : "OFFLINE";
+      document.getElementById("stStatusBadge").className = st.isRunning ? "pill-online" : "pill-offline";
+      document.getElementById("stPorts").textContent = `Icecast ${st.icecastPort} / Shoutcast ${st.shoutcastPort}`;
+      document.getElementById("stMount").textContent = st.mountpoint;
+      document.getElementById("stSrcPass").textContent = st.sourcePass;
+
+      const active = [];
+      if (st.relay?.fbEnabled && st.relay?.fbKey) active.push("Facebook Live");
+      if (st.relay?.ytEnabled && st.relay?.ytKey) active.push("YouTube Live");
+      document.getElementById("stRelayStatus").textContent = active.length ? active.join(" + ") : "Inactive";
+
+      document.getElementById("fbRtmp").value = st.relay?.fbRtmp || "";
+      document.getElementById("fbKey").value = st.relay?.fbKey || "";
+      document.getElementById("ytRtmp").value = st.relay?.ytRtmp || "";
+      document.getElementById("ytKey").value = st.relay?.ytKey || "";
+      document.getElementById("fbEnabled").value = String(Boolean(st.relay?.fbEnabled));
+      document.getElementById("ytEnabled").value = String(Boolean(st.relay?.ytEnabled));
+
+      document.getElementById("nowPlayingLbl").textContent = st.tracks[0]?.title || "Upload MP3 to start AutoDJ";
+      document.getElementById("progBar").style.width = st.isRunning ? "65%" : "0%";
+
+      document.getElementById("tracksTbody").innerHTML = st.tracks
+        .map((t, i) => `<tr><td>${i + 1}</td><td>${t.title}</td><td>${t.url}</td></tr>`)
+        .join("");
+
+      const streamUrl = `http://${window.location.hostname}:${st.icecastPort}${st.mountpoint}`;
+      document.getElementById("streamUrlBox").textContent = streamUrl;
+      document.getElementById("iframeBox").textContent = `<iframe src="${streamUrl}" width="100%" height="90" frameborder="0"></iframe>`;
+    }
+
+    function openTab(name, btn) {
+      ["home", "relay", "playlists", "widgets"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+      });
+      document.querySelectorAll(".nav-pill").forEach(p => p.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+  </script>
+</body>
+</html>
