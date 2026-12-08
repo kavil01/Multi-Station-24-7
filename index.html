@@ -1,379 +1,91 @@
+<div id="authModal" style="position:fixed;inset:0;background:rgba(15,23,42,0.85);display:flex;align-items:center;justify-content:center;z-index:999;padding:16px;">
+  <div style="width:100%;max-width:400px;background:#fff;border-top:4px solid #0f293a;border-radius:5px;padding:20px;">
+    <h3 style="margin-bottom:12px;">SonicPanel Login / Sign Up</h3>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <button type="button" id="btnShowLogin" onclick="toggleAuthMode('login')" style="flex:1;padding:7px;cursor:pointer;">Login</button>
+      <button type="button" id="btnShowSignup" onclick="toggleAuthMode('signup')" style="flex:1;padding:7px;cursor:pointer;">Sign Up</button>
+    </div>
+
+    <form id="loginBox" onsubmit="doLogin(event)">
+      <input type="email" id="inLoginEmail" required placeholder="Gmail" style="width:100%;padding:8px;margin-bottom:8px;" />
+      <input type="password" id="inLoginPass" required placeholder="Password" style="width:100%;padding:8px;margin-bottom:10px;" />
+      <button type="submit" style="width:100%;padding:8px;background:#1976d2;color:#fff;border:0;border-radius:4px;cursor:pointer;">Login</button>
+    </form>
+
+    <form id="signupBox" onsubmit="doSignup(event)" style="display:none;">
+      <input type="email" id="inSignupEmail" required placeholder="Gmail" style="width:100%;padding:8px;margin-bottom:8px;" />
+      <input type="password" id="inSignupPass" required minlength="4" placeholder="Password" style="width:100%;padding:8px;margin-bottom:8px;" />
+      <select id="inSignupPlan" style="width:100%;padding:8px;margin-bottom:10px;">
+        <option value="Free">Free (200 MP3)</option>
+        <option value="Premium">Premium (1,000 MP3)</option>
+        <option value="Ultra Premium">Ultra Premium (5,000 MP3)</option>
+      </select>
+      <button type="submit" style="width:100%;padding:8px;background:#2e7d32;color:#fff;border:0;border-radius:4px;cursor:pointer;">Create Account</button>
+    </form>
+
+    <p id="authMsg" style="color:#d32f2f;font-size:12px;margin-top:8px;"></p>
+  </div>
+</div>
+
 <script>
-    const PLAN_QUOTA = { Free: 200, Premium: 1000, "Ultra Premium": 5000 };
-    const LOCAL_STORE_KEY = "sonicpanel_gh_store_v1";
-    const LOCAL_SESSION_KEY = "sonicpanel_gh_session_v1";
+  const AUTH_DB_KEY = "sp_auth_users_v1";
+  const AUTH_SESS_KEY = "sp_auth_active_v1";
 
-    let currentUser = null;
-    let currentStId = null;
-    let soundEnabled = false;
-    let audioCtx = null;
+  function readAuthDB() {
+    try { return JSON.parse(localStorage.getItem(AUTH_DB_KEY) || "{}"); }
+    catch { return {}; }
+  }
 
-    function getLocalDB() {
-      try {
-        return JSON.parse(localStorage.getItem(LOCAL_STORE_KEY) || '{"users":{}}');
-      } catch {
-        return { users: {} };
-      }
+  function writeAuthDB(db) {
+    localStorage.setItem(AUTH_DB_KEY, JSON.stringify(db));
+  }
+
+  function toggleAuthMode(mode) {
+    document.getElementById("loginBox").style.display = mode === "login" ? "block" : "none";
+    document.getElementById("signupBox").style.display = mode === "signup" ? "block" : "none";
+    document.getElementById("authMsg").textContent = "";
+  }
+
+  function enterDashboard(email) {
+    localStorage.setItem(AUTH_SESS_KEY, email);
+    document.getElementById("authModal").style.display = "none";
+    const app = document.getElementById("mainApp");
+    if (app) app.classList.remove("hidden");
+    if (typeof renderAll === "function") renderAll();
+  }
+
+  function doSignup(e) {
+    e.preventDefault();
+    const email = document.getElementById("inSignupEmail").value.trim().toLowerCase();
+    const pass = document.getElementById("inSignupPass").value;
+    const plan = document.getElementById("inSignupPlan").value;
+    const db = readAuthDB();
+    if (db[email]) {
+      document.getElementById("authMsg").textContent = "Account already exists. Switch to Login.";
+      return;
     }
+    db[email] = { email, pass, plan };
+    writeAuthDB(db);
+    enterDashboard(email);
+  }
 
-    function saveLocalDB(db) {
-      localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(db));
+  function doLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById("inLoginEmail").value.trim().toLowerCase();
+    const pass = document.getElementById("inLoginPass").value;
+    const db = readAuthDB();
+    if (!db[email] || db[email].pass !== pass) {
+      document.getElementById("authMsg").textContent = "Wrong email or password. Sign up first if new.";
+      return;
     }
+    enterDashboard(email);
+  }
 
-    function makeDefaultStation(idx, name, slug) {
-      const clean = (slug || name || `radio${idx + 1}`)
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "")
-        .slice(0, 14) || `radio${idx + 1}`;
-      const id = `${clean}_${idx + 1}`;
-      const rand = Math.random().toString(36).slice(2, 7);
-      return {
-        id,
-        name: name || `Radio ${idx + 1}`,
-        icecastPort: 8000 + idx * 10,
-        shoutcastPort: 8002 + idx * 10,
-        mountpoint: "/" + id,
-        sourcePass: "src_" + rand,
-        adminPass: "adm_" + rand,
-        isRunning: true,
-        anchorTime: Date.now(),
-        tracks: [],
-        relay: {
-          fbEnabled: false,
-          fbRtmp: "rtmps://live-api-s.facebook.com:443/rtmp/",
-          fbKey: "",
-          ytEnabled: false,
-          ytRtmp: "rtmp://a.rtmp.youtube.com/live2",
-          ytKey: ""
-        }
-      };
+  (function initAuth() {
+    const active = localStorage.getItem(AUTH_SESS_KEY);
+    const db = readAuthDB();
+    if (active && db[active]) {
+      enterDashboard(active);
     }
-
-    function switchAuthTab(m) {
-      document.getElementById("tabLogin").classList.toggle("active", m === "login");
-      document.getElementById("tabSignup").classList.toggle("active", m === "signup");
-      document.getElementById("loginForm").classList.toggle("hidden", m !== "login");
-      document.getElementById("signupForm").classList.toggle("hidden", m !== "signup");
-      document.getElementById("authError").textContent = "";
-    }
-
-    async function handleSignup(e) {
-      e.preventDefault();
-      const email = document.getElementById("signupEmail").value.trim().toLowerCase();
-      const password = document.getElementById("signupPassword").value;
-      const plan = document.getElementById("signupPlan").value;
-      const errEl = document.getElementById("authError");
-      errEl.textContent = "";
-
-      try {
-        const res = await fetch("/api/auth/signup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, plan })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          localStorage.setItem(LOCAL_SESSION_KEY, email);
-          startUI();
-          return;
-        }
-      } catch (_) {
-        // Static hosting (GitHub Pages) fallback
-      }
-
-      const db = getLocalDB();
-      if (db.users[email]) {
-        errEl.textContent = "Account already exists. Please login.";
-        return;
-      }
-      db.users[email] = {
-        email,
-        password,
-        plan: PLAN_QUOTA[plan] ? plan : "Free",
-        stations: [makeDefaultStation(0, "Main 24/7 Radio", "stationa")]
-      };
-      saveLocalDB(db);
-      localStorage.setItem(LOCAL_SESSION_KEY, email);
-      currentUser = db.users[email];
-      startUI();
-    }
-
-    async function handleLogin(e) {
-      e.preventDefault();
-      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
-      const password = document.getElementById("loginPassword").value;
-      const errEl = document.getElementById("authError");
-      errEl.textContent = "";
-
-      try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          localStorage.setItem(LOCAL_SESSION_KEY, email);
-          startUI();
-          return;
-        }
-      } catch (_) {
-        // Static hosting (GitHub Pages) fallback
-      }
-
-      const db = getLocalDB();
-      const u = db.users[email];
-      if (!u || u.password !== password) {
-        errEl.textContent = "Invalid email or password (or sign up first on this browser).";
-        return;
-      }
-      localStorage.setItem(LOCAL_SESSION_KEY, email);
-      currentUser = u;
-      startUI();
-    }
-
-    function logout() {
-      localStorage.removeItem(LOCAL_SESSION_KEY);
-      currentUser = null;
-      document.getElementById("mainApp").classList.add("hidden");
-      document.getElementById("authModal").classList.remove("hidden");
-    }
-
-    function startUI() {
-      document.getElementById("authModal").classList.add("hidden");
-      document.getElementById("mainApp").classList.remove("hidden");
-      currentStId = currentUser.stations[0].id;
-      renderAll();
-      setInterval(() => {
-        const clk = document.getElementById("liveClock");
-        if (clk) clk.textContent = new Date().toLocaleTimeString();
-      }, 1000);
-    }
-
-    function syncUserToLocal() {
-      if (!currentUser) return;
-      const db = getLocalDB();
-      db.users[currentUser.email] = currentUser;
-      saveLocalDB(db);
-    }
-
-    function getSt() {
-      return currentUser.stations.find(s => s.id === currentStId) || currentUser.stations[0];
-    }
-
-    function selectStation(id) {
-      currentStId = id;
-      renderAll();
-    }
-
-    async function createStationPrompt() {
-      const name = prompt("New Radio Name:");
-      if (!name) return;
-
-      try {
-        const res = await fetch("/api/stations", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: currentUser.email, name })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          currentStId = data.station.id;
-          renderAll();
-          return;
-        }
-      } catch (_) {}
-
-      const st = makeDefaultStation(currentUser.stations.length, name.trim(), "");
-      currentUser.stations.push(st);
-      currentStId = st.id;
-      syncUserToLocal();
-      renderAll();
-    }
-
-    async function controlStation(action) {
-      const st = getSt();
-      try {
-        const res = await fetch(`/api/stations/${st.id}/control`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: currentUser.email, action })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          renderAll();
-          return;
-        }
-      } catch (_) {}
-
-      if (action === "start") st.isRunning = true;
-      else if (action === "stop") st.isRunning = false;
-      else if (action === "regen") {
-        const rand = Math.random().toString(36).slice(2, 7);
-        st.sourcePass = "src_" + rand;
-        st.adminPass = "adm_" + rand;
-      }
-      syncUserToLocal();
-      renderAll();
-    }
-
-    async function saveRelay(e) {
-      e.preventDefault();
-      const st = getSt();
-      const payload = {
-        email: currentUser.email,
-        fbRtmp: document.getElementById("fbRtmp").value,
-        fbKey: document.getElementById("fbKey").value,
-        ytRtmp: document.getElementById("ytRtmp").value,
-        ytKey: document.getElementById("ytKey").value,
-        fbEnabled: document.getElementById("fbEnabled").value === "true",
-        ytEnabled: document.getElementById("ytEnabled").value === "true"
-      };
-
-      try {
-        const res = await fetch(`/api/stations/${st.id}/relay`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          renderAll();
-          alert("Live relay updated!");
-          return;
-        }
-      } catch (_) {}
-
-      st.relay = { ...payload };
-      delete st.relay.email;
-      syncUserToLocal();
-      renderAll();
-      alert("Live relay settings saved!");
-    }
-
-    async function uploadMp3(e) {
-      e.preventDefault();
-      const st = getSt();
-      const files = document.getElementById("mp3Input").files;
-      const fd = new FormData();
-      fd.append("email", currentUser.email);
-      for (const f of files) fd.append("mp3files", f);
-
-      try {
-        const res = await fetch(`/api/stations/${st.id}/upload`, { method: "POST", body: fd });
-        if (res.ok) {
-          const data = await res.json();
-          currentUser = data.user;
-          document.getElementById("mp3Input").value = "";
-          renderAll();
-          return;
-        }
-      } catch (_) {}
-
-      const maxQ = PLAN_QUOTA[currentUser.plan] || 200;
-      for (const f of files) {
-        const used = currentUser.stations.reduce((a, b) => a + b.tracks.length, 0);
-        if (used >= maxQ) break;
-        st.tracks.push({
-          id: "trk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
-          title: f.name.replace(/\.mp3$/i, ""),
-          url: URL.createObjectURL(f)
-        });
-      }
-      syncUserToLocal();
-      document.getElementById("mp3Input").value = "";
-      renderAll();
-    }
-
-    function playTestBeep() {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!audioCtx && Ctx) audioCtx = new Ctx();
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      osc.frequency.value = 440;
-      osc.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.35);
-    }
-
-    function toggleAudio() {
-      const st = getSt();
-      const player = document.getElementById("livePlayer");
-      if (!soundEnabled) {
-        soundEnabled = true;
-        if (st.tracks.length) {
-          player.src = st.tracks[0].url;
-          player.play().catch(() => playTestBeep());
-        } else {
-          playTestBeep();
-        }
-        document.getElementById("audioToggleBtn").textContent = "Mute Audio";
-      } else {
-        soundEnabled = false;
-        player.pause();
-        document.getElementById("audioToggleBtn").textContent = "Play Audio";
-      }
-    }
-
-    function renderAll() {
-      const st = getSt();
-      const maxQ = PLAN_QUOTA[currentUser.plan] || 200;
-      const usedQ = currentUser.stations.reduce((a, b) => a + b.tracks.length, 0);
-      document.getElementById("userPlanTag").textContent = `${currentUser.plan} (${usedQ}/${maxQ})`;
-
-      document.getElementById("stationDropdown").innerHTML = currentUser.stations
-        .map(s => `<option value="${s.id}" ${s.id === st.id ? "selected" : ""}>${s.name} (:${s.icecastPort})</option>`)
-        .join("");
-
-      document.getElementById("stNameTitle").textContent = st.name;
-      document.getElementById("stStatusBadge").textContent = st.isRunning ? "ONLINE" : "OFFLINE";
-      document.getElementById("stStatusBadge").className = st.isRunning ? "pill-online" : "pill-offline";
-      document.getElementById("stPorts").textContent = `Icecast ${st.icecastPort} / Shoutcast ${st.shoutcastPort}`;
-      document.getElementById("stMount").textContent = st.mountpoint;
-      document.getElementById("stSrcPass").textContent = st.sourcePass;
-
-      const active = [];
-      if (st.relay?.fbEnabled && st.relay?.fbKey) active.push("Facebook Live");
-      if (st.relay?.ytEnabled && st.relay?.ytKey) active.push("YouTube Live");
-      document.getElementById("stRelayStatus").textContent = active.length ? active.join(" + ") : "Inactive";
-
-      document.getElementById("fbRtmp").value = st.relay?.fbRtmp || "";
-      document.getElementById("fbKey").value = st.relay?.fbKey || "";
-      document.getElementById("ytRtmp").value = st.relay?.ytRtmp || "";
-      document.getElementById("ytKey").value = st.relay?.ytKey || "";
-      document.getElementById("fbEnabled").value = String(Boolean(st.relay?.fbEnabled));
-      document.getElementById("ytEnabled").value = String(Boolean(st.relay?.ytEnabled));
-
-      document.getElementById("nowPlayingLbl").textContent = st.tracks[0]?.title || "Upload MP3 to start AutoDJ";
-      document.getElementById("progBar").style.width = st.isRunning ? "65%" : "0%";
-
-      document.getElementById("tracksTbody").innerHTML = st.tracks
-        .map((t, i) => `<tr><td>${i + 1}</td><td>${t.title}</td><td>${t.url}</td></tr>`)
-        .join("");
-
-      const streamUrl = `http://${window.location.hostname}:${st.icecastPort}${st.mountpoint}`;
-      document.getElementById("streamUrlBox").textContent = streamUrl;
-      document.getElementById("iframeBox").textContent = `<iframe src="${streamUrl}" width="100%" height="90" frameborder="0"></iframe>`;
-    }
-
-    function openTab(name, btn) {
-      ["home", "relay", "playlists", "widgets"].forEach(t => {
-        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
-      });
-      document.querySelectorAll(".nav-pill").forEach(p => p.classList.remove("active"));
-      if (btn) btn.classList.add("active");
-    }
-
-    // Restore saved session if already logged in
-    const savedEmail = localStorage.getItem(LOCAL_SESSION_KEY);
-    const initDB = getLocalDB();
-    if (savedEmail && initDB.users[savedEmail]) {
-      currentUser = initDB.users[savedEmail];
-      startUI();
-    }
-  </script>
+  })();
+</script>
